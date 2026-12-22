@@ -5,8 +5,8 @@ const csv = require('csv-parser');
 // ==================================================================
 // ✅ CONFIGURATION
 // ==================================================================
-const CONTENT_VERSION_CSV = '../CSV/ContentVersion.csv';
-const FILES_DIRECTORY_PATH = '../ContentVersion'; // The folder where the ContentVersion files are
+const CONTENT_VERSION_CSV = path.join(__dirname, '..', 'CSV', 'ContentVersion.csv');
+const FILES_DIRECTORY_PATH = path.join(__dirname, '..', 'ContentVersion'); // The folder where the ContentVersion files are
 
 // ✅ NEW: A safe character limit for the main body of the filename.
 const MAX_FILENAME_BODY_LENGTH = 200;

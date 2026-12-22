@@ -7,21 +7,20 @@ const csv = require('csv-parser');
 // ==================================================================
 const CONFIG = {
     mappers: {
-        companies: './maps/company-mapper.csv',
-        contacts: './maps/contact-mapper.csv',
-        deals: './maps/deal-mapper.csv' // Your updated deals mapper
+        deals: path.join(__dirname, 'maps', 'deal-mapper.csv') // Your updated deals mapper
     },
     salesforce: {
-        attachments: '../CSV/Attachment.csv',
-        contentVersion: '../CSV/ContentVersion.csv',
-        contentDocLink: '../CSV/ContentDocumentLink.csv'
-        // NOTE: Opportunity.csv is no longer needed
+        attachments: path.join(__dirname, '..', 'CSV', 'Attachment.csv'),
+        contentVersion: path.join(__dirname, '..', 'CSV', 'ContentVersion.csv'),
+        contentDocLink: path.join(__dirname, '..', 'CSV', 'ContentDocumentLink.csv'),
+        // Used to attach files that sit on a Quote to the Quote's deal
+        quotes: path.join(__dirname, '..', 'CSV', 'Quote.csv')
     },
     files: {
-        attachments: '../Attachments',
-        contentVersion: '../ContentVersion'
+        attachments: path.join(__dirname, '..', 'Attachments'),
+        contentVersion: path.join(__dirname, '..', 'ContentVersion')
     },
-    outputDir: './'
+    outputDir: __dirname
 };
 // ==================================================================
 
@@ -38,10 +37,12 @@ async function readCsv(filePath) {
 
 async function loadMappers() {
     console.log('📖 Loading ID mapper files...');
+    // A mapper that is commented out in CONFIG is skipped, so no files are attached to that object type.
+    const readMapper = (filePath) => filePath ? readCsv(filePath) : Promise.resolve([]);
     const [companyData, contactData, dealData] = await Promise.all([
-        readCsv(CONFIG.mappers.companies),
-        readCsv(CONFIG.mappers.contacts),
-        readCsv(CONFIG.mappers.deals)
+        readMapper(CONFIG.mappers.companies),
+        readMapper(CONFIG.mappers.contacts),
+        readMapper(CONFIG.mappers.deals)
     ]);
 
     const sfToHsIdMap = {
@@ -82,6 +83,8 @@ async function processFiles(dataType, sfData, sfToHsIdMap, manifest) {
     console.log(`🔎 Processing ${dataType}...`);
     // This map now includes '006' for direct lookup
     const prefixMap = { '001': 'companies', '003': 'contacts', '00Q': 'contacts', '006': 'deals' };
+    // Skip a file already added to the same record (e.g. linked to both a deal and that deal's quote)
+    const seen = new Set();
 
     for (const record of sfData) {
         let parentId = (dataType === 'Attachments') ? record.ParentId : record.LinkedEntityId;
@@ -98,12 +101,18 @@ async function processFiles(dataType, sfData, sfToHsIdMap, manifest) {
             const filename = (dataType === 'Attachments') ? record.Name : record.Title;
             const fileLocation = (dataType === 'Attachments') ? CONFIG.files.attachments : CONFIG.files.contentVersion;
 
+            const key = `${objectType}|${hubspotId}|${fileId}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+
             manifest[objectType].push({
                 hubspot_id: hubspotId,
                 original_sf_id: parentId,
                 salesforce_file_id: fileId,
                 file_location: fileLocation.replace(/\\/g, '/'),
-                original_filename: filename
+                original_filename: filename,
+                // Salesforce exports dates in UTC, e.g. "2019-07-24 03:13:45"
+                created_date: record.CreatedDate
             });
         }
     }
@@ -119,14 +128,29 @@ async function main() {
     await processFiles('Attachments', attachments, sfToHsIdMap, fileManifest);
 
     // Process ContentVersions
-    const [links, versions] = await Promise.all([
+    const [links, versions, quotes] = await Promise.all([
         readCsv(CONFIG.salesforce.contentDocLink),
-        readCsv(CONFIG.salesforce.contentVersion)
+        readCsv(CONFIG.salesforce.contentVersion),
+        readCsv(CONFIG.salesforce.quotes)
     ]);
-    const docLinkMap = new Map(links.map(l => [l.ContentDocumentId, l.LinkedEntityId]));
+    const quoteToOpp = new Map(quotes.map(q => [q.Id, q.OpportunityId]));
+
+    // A document can be linked to several records (owner, account, deals, quotes), so keep every link.
+    // A link to a Quote (0Q0) is redirected to the Quote's Opportunity.
+    const docLinkMap = new Map();
+    for (const l of links) {
+        let entityId = l.LinkedEntityId;
+        if (entityId?.startsWith('0Q0')) entityId = quoteToOpp.get(entityId);
+        if (!entityId) continue;
+        if (!docLinkMap.has(l.ContentDocumentId)) docLinkMap.set(l.ContentDocumentId, []);
+        docLinkMap.get(l.ContentDocumentId).push(entityId);
+    }
+
+    // One row per (latest version, linked record)
     const latestVersions = versions
         .filter(v => v.IsLatest === '1' && v.FileType !== 'SNOTE')
-        .map(v => ({ ...v, VersionId: v.Id, LinkedEntityId: docLinkMap.get(v.ContentDocumentId) }));
+        .flatMap(v => (docLinkMap.get(v.ContentDocumentId) || [])
+            .map(entityId => ({ ...v, VersionId: v.Id, LinkedEntityId: entityId })));
     await processFiles('ContentVersions', latestVersions, sfToHsIdMap, fileManifest);
 
     console.log('\n----------------------------------------');
