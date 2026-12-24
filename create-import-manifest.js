@@ -15,7 +15,7 @@ const CONFIG = {
         contentVersion: path.join(__dirname, '..', 'CSV', 'ContentVersion.csv'),
         contentDocLink: path.join(__dirname, '..', 'CSV', 'ContentDocumentLink.csv'),
         // Used to attach files that sit on a Quote to the Quote's deal
-        //quotes: path.join(__dirname, '..', 'CSV', 'Quote.csv')
+        quotes: path.join(__dirname, '..', 'CSV', 'Quote.csv')
     },
     files: {
         attachments: path.join(__dirname, '..', 'Attachments'),
@@ -47,7 +47,7 @@ async function loadMappers() {
         readMapper(CONFIG.mappers.companies),
         readMapper(CONFIG.mappers.contacts),
         readMapper(CONFIG.mappers.deals),
-        readMapper(CONFIG.mappers.contracts)
+        readMapper(CONFIG.mappers.contracts),
     ]);
 
     const sfToHsIdMap = {
@@ -55,12 +55,13 @@ async function loadMappers() {
         '003': new Map(), // Contact
         '00Q': new Map(), // Lead
         '006': new Map(),  // Opportunity / Deal
-        '800': new Map()  // Contract
+        '800': new Map(),  // Contract
     };
 
     for (const row of companyData) {
         if (row['SF ID']) sfToHsIdMap['001'].set(row['SF ID'], row['Record ID']);
     }
+    
     for (const row of contactData) {
         const hsId = row['Record ID'];
         const sfContactId = row['SF ID'] || row['SF Contact ID'];
