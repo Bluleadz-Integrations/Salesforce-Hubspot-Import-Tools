@@ -10,7 +10,6 @@ const CSV_FILE_PATH = path.join(__dirname, '..', 'CSV', 'Attachment.csv');
 const FILES_DIRECTORY_PATH = path.join(__dirname, '..', 'Attachments');
 // ==================================================================
 
-
 const sanitizeFilename = (filename) => {
   return filename.replace(/[<>:"/\\|?*]/g, '_');
 };
@@ -98,7 +97,7 @@ async function processAndRenameFiles() {
     
     const nameWithoutExt = path.parse(sfName).name;
     const sanitizedName = sanitizeFilename(nameWithoutExt);
-    const newFileName = `${cleanFileId} -- ${sanitizedName}.${extension}`;
+    const newFileName = `${sanitizedName} -- ${cleanFileId}.${extension}`;
     const newFilePath = path.join(FILES_DIRECTORY_PATH, newFileName);
 
     try {

@@ -12,6 +12,7 @@ Before you begin, ensure you have the following:
     * `Attachment.csv`
     * `ContentVersion.csv`
     * `ContentDocumentLink.csv`
+    * `Contract.csv` (for Contract attachment imports)
     * `Note.csv` (for classic notes)
     * `Events.csv`
     * `Opportunity.csv`
@@ -20,11 +21,15 @@ Before you begin, ensure you have the following:
     * `wbsendit__Campaign_Monitor_Campaign__c.csv` (if using Campaign Monitor)
     * `wbsendit__Campaign_Activity__c.csv` (if using Campaign Monitor)
     * Folders containing the actual exported files (e.g., `Attachments`, `ContentVersion`).
-3.  **HubSpot ID Mappers:** After importing your main records (Contacts, Companies, Deals) into HubSpot, you must create a set of mapping CSVs that link the old Salesforce IDs to the new HubSpot IDs.
-4.  **Dependencies:** In your terminal, navigate to the project folder and run the following command to install all necessary libraries:
+3.  **HubSpot ID Mappers:** After importing your main records (Contacts, Companies, Deals, Contracts) into HubSpot, you must create a set of mapping CSVs that link the old Salesforce IDs to the new HubSpot IDs.
+4.  **Dependencies:** In your terminal, navigate to the project folder and run the following command to install all necessary libraries from package.json:
     ```bash
-    npm install axios csv-parser dotenv file-type form-data mime-types
+    npm install
     ```
+5. If the dependencies fail to install from package.json then you can run this command instead:
+```bash
+    npm install axios csv-parser dotenv file-type form-data mime-types
+```
 
 ---
 ## The Migration Workflow
@@ -69,7 +74,7 @@ Run `import-files.js` to read the manifest and upload/attach all files via the A
 
 ### 1. File Renaming Scripts
 
-These scripts make your file folders manageable by renaming files from their Salesforce ID to a more descriptive format (`ID -- Title.ext`).
+These scripts make your file folders manageable by renaming files from their Salesforce ID to a more descriptive format (`Title -- ID.ext`).
 
 #### `attachment-renamer.js`
 * **Purpose:** Renames files from your `Attachment.csv` export.
@@ -160,8 +165,10 @@ These scripts refine the generated import sheets and prepare for the final API s
 #### `import-files.js`
 * **Purpose:** Reads the JSON manifest files and performs the final import. For each entry, it finds the file on your disk, uploads it to the HubSpot File Manager, and then attaches it as a Note engagement to the specified HubSpot record.
 * **Special Setup:** This script requires API credentials.
-    1.  **Create a `.env` file** in the project root.
-    2.  Add your HubSpot Private App token to it: `HUBSPOT_API_KEY=your-private-app-token-goes-here`
-    3.  **Add `.env` to your `.gitignore` file** to keep your key secure.
-* **Configuration:** The `DRY_RUN` flag is at the top. **It is highly recommended to run with `DRY_RUN: true` first.** This will simulate the entire process and log which files it finds without making any changes to your HubSpot account. Once you confirm the output is correct, set it to `false` to perform the live import.
+    1. In the Client's HubSpot account, create a new Service Key with at the following permissions (oddly enough you need `crm.objects.contacts.write` for Notes regardless of what object you are attaching those Notes to):
+    `files.write, crm.objects.contacts.write,crm.objects.XXX.write, revenue.contracts.write (for Contracts)` 
+    2.  **Copy the `.env.example` file and rename it to `.env`** in the project root.
+    3.  Update the `HUBSPOT_API_KEY` with your HubSpot Private App token.
+    4. Set `DRY_RUN=false` in `.env` when you are ready to run the import for real.   **It is highly recommended to run with `DRY_RUN=true` (the default) first.**  This will simulate the entire process and log which files it finds without making any changes to your HubSpot account. Once you confirm the output is correct, set it to `false` to perform the live import.
+    5.  **Ensure that `.env` in in to your `.gitignore` file** to keep your key secure.
 * **Usage:** `node import-files.js`
