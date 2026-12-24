@@ -1,6 +1,6 @@
-require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const axios = require('axios');
 const FormData = require('form-data');
 
@@ -10,10 +10,10 @@ const FormData = require('form-data');
 const CONFIG = {
     // Set to false to perform the actual import. 
     // START WITH true to ensure everything is found correctly.
-    DRY_RUN: true,
+    DRY_RUN: false,
     
     // Path to the folder containing your JSON manifest files
-    manifestsDir: './',
+    manifestsDir: __dirname,
 
     // Delay in milliseconds between processing each file to avoid hitting API rate limits.
     // 200ms is safe for a standard free/starter account (5 requests/second).
@@ -55,9 +55,10 @@ async function uploadFileToHubSpot(fullFilePath) {
     const fileName = path.basename(fullFilePath);
     const form = new FormData();
     form.append('file', fs.createReadStream(fullFilePath));
+    // folderPath is its own form field, not part of options
+    form.append('folderPath', '/salesforce_import'); // All files will go into this folder in HS
     const options = {
         access: 'PRIVATE',
-        folderPath: '/salesforce_import', // All files will go into this folder in HS
         overwrite: false
     };
     form.append('options', JSON.stringify(options));
@@ -75,6 +76,16 @@ async function uploadFileToHubSpot(fullFilePath) {
 }
 
 /**
+ * Converts a Salesforce export date ("2019-07-24 03:13:45", UTC) to epoch milliseconds.
+ * @returns {number|null} null if the date is missing or can't be parsed.
+ */
+function toTimestamp(sfDate) {
+    if (!sfDate) return null;
+    const ms = Date.parse(sfDate.trim().replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(sfDate) ? '' : 'Z'));
+    return Number.isNaN(ms) ? null : ms;
+}
+
+/**
  * Attaches a HubSpot file to a CRM record by creating a NOTE engagement.
  * @param {string} objectTypeKey e.g., 'contactIds', 'companyIds'
  * @param {string} hubspotObjectId The ID of the contact, company, or deal.
@@ -86,6 +97,8 @@ async function attachFileToRecord(objectTypeKey, hubspotObjectId, hubspotFileId,
         engagement: {
             active: true,
             type: 'NOTE',
+            // Date the note with the original Salesforce upload date, not the import date
+            ...(toTimestamp(fileManifestEntry.created_date) && { timestamp: toTimestamp(fileManifestEntry.created_date) })
         },
         associations: {
             [objectTypeKey]: [hubspotObjectId]
@@ -147,7 +160,7 @@ async function main() {
 
             if (CONFIG.DRY_RUN) {
                 console.log(`   - [DRY RUN] Would upload this file.`);
-                console.log(`   - [DRY RUN] Would attach to ${type} ID ${fileEntry.hubspot_id}.`);
+                console.log(`   - [DRY RUN] Would attach to ${type} ID ${fileEntry.hubspot_id}, dated ${fileEntry.created_date || 'import time (no date in manifest)'}.`);
             } else {
                 console.log(`[2/3] Uploading file...`);
                 const hubspotFileId = await uploadFileToHubSpot(fullFilePath);
