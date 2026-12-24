@@ -85,7 +85,7 @@ async function processAndRenameFiles() {
         sanitizedName = sanitizedName.substring(0, MAX_FILENAME_BODY_LENGTH);
     }
     
-    const newFileName = `${cleanFileId} -- ${sanitizedName}.${extension}`;
+    const newFileName = `${sanitizedName} -- ${cleanFileId}.${extension}`;
     
     const originalFilePath = path.join(FILES_DIRECTORY_PATH, originalFilename);
     const newFilePath = path.join(FILES_DIRECTORY_PATH, newFileName);

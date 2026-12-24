@@ -1,3 +1,9 @@
+# Mapping files
+maps
+
+#manifest files
+*_manifest.json
+
 # Logs
 logs
 *.log
